@@ -16,6 +16,7 @@ TableTurn is currently set up with an Express.js + TypeScript backend, Docker su
 
 ```text
 TableTurn/
+│
 ├── backend/
 │   ├── src/
 │   │   └── index.ts
@@ -23,8 +24,22 @@ TableTurn/
 │   ├── Dockerfile
 │   ├── package.json
 │   └── tsconfig.json
+│
 ├── frontend/
-│   └── .gitkeep
+│   └── web/
+│       ├── public/
+│       ├── src/
+│       ├── .gitignore
+│       ├── eslint.config.js
+│       ├── index.html
+│       ├── package-lock.json
+│       ├── package.json
+│       ├── README.md
+│       ├── tsconfig.app.json
+│       ├── tsconfig.json
+│       ├── tsconfig.node.json
+│       └── vite.config.ts
+│
 ├── .gitignore
 ├── docker-compose.yml
 └── README.md
