@@ -1,0 +1,20 @@
+# Local development database. Redis arrives with the menu import, after the first slice.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tt
+      POSTGRES_PASSWORD: tt
+      POSTGRES_DB: tabletturn
+    ports:
+      - "5433:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tt -d tabletturn"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  dbdata:
