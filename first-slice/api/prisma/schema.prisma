@@ -41,6 +41,7 @@ enum OrderChannel {
   COUNTER
   CAPTAIN
   TABLE_QR
+  ORDER_DESK
 }
 
 enum TicketStatus {
@@ -192,7 +193,7 @@ model Order {
   companyId     String
   outletId      String
   tableId       String
-  captainId     String
+  captainId     String? // empty for a guest table-QR order
   orderNumber   String
   channel       OrderChannel @default(CAPTAIN)
   // Made on the tablet when Send is tapped. The server accepts each one once.
@@ -202,10 +203,13 @@ model Order {
   receivedAt    DateTime     @default(now())
   status        String       @default("PLACED")
   totalPaise    Int
+  cancelReason      String?
+  statusChangedById String?
+  statusChangedAt   DateTime?
   company       Company      @relation(fields: [companyId], references: [id])
   outlet        Outlet       @relation(fields: [outletId], references: [id])
   table         DiningTable  @relation(fields: [tableId], references: [id])
-  captain       User         @relation(fields: [captainId], references: [id])
+  captain       User?        @relation(fields: [captainId], references: [id])
   items         OrderItem[]
   tickets       KitchenTicket[]
 

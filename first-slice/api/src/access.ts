@@ -4,7 +4,7 @@ import type { AuthUser } from "./auth.js";
 
 // Every query is scoped by company. A person tied to one dhaba can only reach
 // that dhaba. Anything else answers "not found".
-export async function requireOutlet(user: AuthUser, outletId: string) {
+export async function requireOutlet(user: Pick<AuthUser, "companyId" | "outletId">, outletId: string) {
   const outlet = await prisma.outlet.findFirst({
     where: { id: outletId, companyId: user.companyId, active: true },
   });

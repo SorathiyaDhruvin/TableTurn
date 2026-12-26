@@ -82,10 +82,20 @@ kitchenRouter.post("/kitchen/tickets/:id/ready", canSeeKitchen, async (req, res)
   }
   if (ticket.status !== "WAITING") throw unprocessable("ILLEGAL_STATUS", "This ticket cannot be marked ready.");
 
-  const updated = await prisma.kitchenTicket.update({
-    where: { id: ticket.id },
-    data: { status: "READY", readyAt: new Date() },
-    include: ticketInclude,
+  // The order follows its tickets: PREPARING after the first is ready, READY after the last.
+  const updated = await prisma.$transaction(async (tx) => {
+    // Lock the order, so two stations finishing together cannot both miss the last ticket.
+    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${ticket.orderId} FOR UPDATE`;
+    await tx.kitchenTicket.updateMany({
+      where: { id: ticket.id, status: "WAITING" },
+      data: { status: "READY", readyAt: new Date() },
+    });
+    const waiting = await tx.kitchenTicket.count({ where: { orderId: ticket.orderId, status: "WAITING" } });
+    await tx.order.updateMany({
+      where: { id: ticket.orderId, status: { in: ["PLACED", "PREPARING"] } },
+      data: { status: waiting === 0 ? "READY" : "PREPARING" },
+    });
+    return tx.kitchenTicket.findUniqueOrThrow({ where: { id: ticket.id }, include: ticketInclude });
   });
   res.json(serializeTicket(updated));
 });

@@ -19,9 +19,18 @@ Nothing beyond it is built until the client approves the slice in writing (DL-09
 | `POST /api/v1/kitchen/tickets/{id}/ready` | Marks a ticket ready. |
 | `GET /api/v1/health` | Database status, uptime, version. |
 
-`POST /orders/{id}/status`, `POST /imports/menu` and `GET /reports/day` answer **501** until after approval.
+`POST /imports/menu` and `GET /reports/day` answer **501** until after approval.
 
 Screens (`web/`): sign in, captain ordering (table, menu, cart, send), kitchen display (large type, Hindi first, Ready button, "no connection" banner, refreshes every 3 seconds).
+
+## Order task (Week 2)
+
+Built on top of the first slice, on its own branch. It goes beyond decision DL-09, so check before merging.
+
+* `POST /api/v1/orders` accepts `channel`: `CAPTAIN` (default), `COUNTER`, `ORDER_DESK`, or a guest table QR (`X-Table-Token` header). Captains cannot send `COUNTER` or `ORDER_DESK`. Every order still needs a table.
+* Table QR is **off** unless `ENABLE_QR_ORDERS=true` is in `api/.env`, because the client excluded it from Release 1.0.
+* `POST /api/v1/orders/{id}/status`: `PLACED` to `PREPARING` to `READY` to `SERVED`. Cancelling needs a reason, and a manager once preparing has started. Illegal moves answer 409.
+* Demo: with the API running and seeded, run `npm run demo` in `api`.
 
 ## Run it
 

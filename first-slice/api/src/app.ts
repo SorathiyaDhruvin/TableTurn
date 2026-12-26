@@ -11,6 +11,7 @@ import { kitchenRouter } from "./routes/kitchen.js";
 import { menuRouter } from "./routes/menu.js";
 import { notInSliceRouter } from "./routes/notInSlice.js";
 import { ordersRouter } from "./routes/orders.js";
+import { qrRouter } from "./routes/qr.js";
 
 export function createApp() {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp() {
   api.use(healthRouter);
   api.use("/auth", authRouter);
   api.use(notInSliceRouter);
+  api.use(qrRouter);
   api.use(authenticate, menuRouter, ordersRouter, kitchenRouter);
   app.use("/api/v1", api);
 

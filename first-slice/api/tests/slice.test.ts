@@ -4,6 +4,7 @@ import request from "supertest";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_LOGINS, seed } from "../prisma/seed.js";
 import { createApp } from "../src/app.js";
+import { tableToken } from "../src/auth.js";
 import { prisma } from "../src/db.js";
 import { resetLoginFailures } from "../src/routes/auth.js";
 
@@ -235,6 +236,92 @@ describe("placing an order", () => {
   });
 });
 
+describe("the four order sources", () => {
+  afterEach(() => {
+    delete process.env.ENABLE_QR_ORDERS;
+  });
+  const qr = async (number: number) => ({ "X-Table-Token": tableToken(await tableId(number)) });
+
+  it("saves counter, captain, table QR and order desk orders, each with its source name", async () => {
+    process.env.ENABLE_QR_ORDERS = "true";
+    const sends = [
+      ["COUNTER", as("cashier")],
+      ["CAPTAIN", as("captain")],
+      ["TABLE_QR", await qr(7)],
+      ["ORDER_DESK", as("manager")],
+    ] as const;
+    for (const [channel, headers] of sends) {
+      const res = await request(app).post("/api/v1/orders").set(headers).send(await orderBody({ channel }));
+      expect(res.status).toBe(201);
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: res.body.id } })).channel).toBe(channel);
+    }
+  });
+
+  it("keeps table QR off unless it is switched on", async () => {
+    const res = await request(app).post("/api/v1/orders").set(await qr(7)).send(await orderBody());
+    expect(res.status).toBe(422);
+  });
+
+  it("takes the table from the QR code, and refuses a forged code or a borrowed order ID", async () => {
+    process.env.ENABLE_QR_ORDERS = "true";
+    const body = await orderBody({ tableId: await tableId(9) });
+    const res = await request(app).post("/api/v1/orders").set(await qr(7)).send(body);
+    expect(res.body.tableNumber).toBe(7);
+    const forged = `${await tableId(8)}.${tableToken(await tableId(7)).split(".")[1]}`;
+    expect((await request(app).post("/api/v1/orders").set({ "X-Table-Token": forged }).send(body)).status).toBe(401);
+    expect((await request(app).post("/api/v1/orders").set(await qr(8)).send(body)).status).toBe(409);
+  });
+
+  it("does not let a captain label an order as counter or order desk", async () => {
+    for (const channel of ["COUNTER", "ORDER_DESK"]) {
+      const res = await request(app).post("/api/v1/orders").set(as("captain")).send(await orderBody({ channel }));
+      expect(res.status).toBe(403);
+    }
+  });
+});
+
+describe("order status", () => {
+  const create = async () =>
+    (await request(app).post("/api/v1/orders").set(as("captain")).send(await orderBody())).body;
+  const move = (id: string, who: string, status: string, reason?: string) =>
+    request(app).post(`/api/v1/orders/${id}/status`).set(as(who)).send({ status, reason });
+  const stored = async (id: string) => (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
+
+  it("refuses illegal moves and leaves the status unchanged", async () => {
+    const order = await create();
+    expect((await move(order.id, "captain", "SERVED")).status).toBe(409);
+    expect((await move(order.id, "manager", "READY")).status).toBe(409);
+    expect((await move(order.id, "manager", "DONE")).status).toBe(400);
+    expect((await move(order.id, "viewer", "PREPARING")).status).toBe(403);
+    expect((await move(order.id, "otherAdmin", "PREPARING")).status).toBe(404);
+    expect(await stored(order.id)).toBe("PLACED");
+  });
+
+  it("moves in order, and SERVED is final", async () => {
+    const order = await create();
+    for (const status of ["PREPARING", "READY", "SERVED"]) {
+      expect((await move(order.id, "manager", status)).status).toBe(200);
+    }
+    expect((await move(order.id, "manager", "CANCELLED", "delay")).status).toBe(409);
+    expect(await stored(order.id)).toBe("SERVED");
+  });
+
+  it("needs a reason to cancel, and a manager once preparing has started", async () => {
+    const order = await create();
+    expect((await move(order.id, "captain", "CANCELLED")).status).toBe(400);
+    await move(order.id, "manager", "PREPARING");
+    expect((await move(order.id, "captain", "CANCELLED", "wrong entry")).status).toBe(403);
+    expect((await move(order.id, "manager", "CANCELLED", "wrong entry")).status).toBe(200);
+    expect(await prisma.kitchenTicket.count({ where: { orderId: order.id, status: "CANCELLED" } })).toBe(1);
+  });
+
+  it("becomes READY when the kitchen marks its ticket ready", async () => {
+    const order = await create();
+    await request(app).post(`/api/v1/kitchen/tickets/${order.items[0].ticket.id}/ready`).set(as("tandoor"));
+    expect(await stored(order.id)).toBe("READY");
+  });
+});
+
 describe("kitchen screens", () => {
   it("shows a station its own open tickets, oldest first, with the table and bilingual names", async () => {
     const res = await request(app).get("/api/v1/kitchen/tickets?station=TANDOOR").set(as("tandoor"));
@@ -296,7 +383,6 @@ describe("addresses that come after the first slice", () => {
   it("answers 501, and still needs a sign-in", async () => {
     expect((await request(app).post("/api/v1/imports/menu").set(as("admin"))).status).toBe(501);
     expect((await request(app).get("/api/v1/reports/day?outletId=x&date=2026-12-22").set(as("admin"))).status).toBe(501);
-    expect((await request(app).post("/api/v1/orders/abc/status").set(as("admin"))).status).toBe(501);
     expect((await request(app).post("/api/v1/imports/menu")).status).toBe(401);
   });
 });
