@@ -20,6 +20,21 @@ The full wording, with the reasons, is in the design document (Section 12, Appen
 | DL-12 | 21 Dec 2026 | The tandoor priority must be clearly visible: a "Bus first" group at the top of the tandoor screen with the bus number. |
 | CR-01 | 21 Dec 2026 | Pre-booking approved for the January release. R26 and R8 move to a later release. Up to 3 hours ahead, cancelled by hand only, administrator and shift manager enter, thalis only, kitchen sees each operator. Built after the first slice is approved. |
 | CR-02 | 21 Dec 2026 | Not accepted: bus orders first at every station. |
+| DL-13 | 26 Dec 2026 | First slice approved in writing as built (PIN sign-in, table ordering, kitchen tickets by station, Ready, counter items make no ticket). The next part of the build may start. |
+| DL-14 | 26 Dec 2026 | Chai stays at Rs 30 in both areas for now. Not decided whether the AC hall rate differs. (Repeats DL-08.) |
+| DL-15 | 26 Dec 2026 | Missing Hindi and English names stay blank until Balwinder Singh sends them. (Repeats DL-06.) |
+| DL-16 | 26 Dec 2026 | No item has a daily limit. Build only the sold-out switch. |
+| DL-17 | 26 Dec 2026 | Packaged items at MRP is correct for now (confirms A-11). Accounts confirms the MRP figures separately. |
+
+## Open questions (do not build until the client answers)
+
+| ID | Question |
+| --- | --- |
+| Q-01 | Chai AC hall rate. Provisional Rs 30 in both areas until decided. |
+| Q-02 | Operator deals that are unclear: the Rs 220 special thali, chai free, and the number of free staff on the 15% off deal. **Do not build these deals** until the client confirms the detail. |
+| Q-06 | Accounts (Manoj Gupta) to confirm the MRP of the 7 packaged items. |
+| Q-07 | The client wants the test server link when it is ready. |
+| Q-08 | Balwinder Singh to send the 51 missing Hindi and English names. |
 
 ## Assumptions still waiting for confirmation
 
