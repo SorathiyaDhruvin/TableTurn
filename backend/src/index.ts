@@ -1,16 +1,53 @@
 import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import menuRoutes from "./routes/menu.routes";
+import prisma from "./config/prisma";
+
+dotenv.config();
 
 const app = express();
 
-app.get("/health", (req, res) => {
-    res.status(200).json({
-        status: "success",
-        message: "TableTurn API is running"
-    });
+app.use(cors({
+  origin: "http://localhost:5173"
+}));
+
+
+app.use(express.json());
+
+
+
+app.get("/api/result", (_req, res) => {
+  res.json({
+    success: true,
+    message: "TableTurn Menu API running"
+  });
 });
 
-const PORT = process.env.PORT || 3000;
 
-app.listen(Number(PORT), "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
+
+app.get("/api/outlets", async (_req, res) => {
+  try {
+    const outlets = await prisma.outlet.findMany({
+      orderBy: { name: "asc" }
+    });
+
+    res.json({
+      success: true,
+      data: outlets
+    });
+  } catch {
+    res.status(500).json({
+      success: false,
+      message: "Unable to load outlets"
+    });
+  }
+});
+
+app.use("/api", menuRoutes);
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Backend running on port ${PORT}`);
 });
