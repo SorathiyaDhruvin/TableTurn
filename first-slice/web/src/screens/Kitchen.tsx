@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
-import type { Session, Station, Ticket } from "../types";
+import type { Menu, Session, SoldOutItem, Station, Ticket } from "../types";
 import { Names } from "./Names";
+import { SoldOutStrip } from "./SoldOut";
 
 const STATION_NAMES: Record<Station, { hi: string; en: string }> = {
   TANDOOR: { hi: "तंदूर", en: "Tandoor" },
@@ -19,6 +20,8 @@ export function Kitchen({ session, onSignOut }: { session: Session; onSignOut: (
   const [updated, setUpdated] = useState<Date | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState<string | null>(null);
+  const [soldOut, setSoldOut] = useState<SoldOutItem[]>([]);
+  const outletId = session.user.outletId;
 
   const refresh = useCallback(async () => {
     try {
@@ -41,6 +44,15 @@ export function Kitchen({ session, onSignOut }: { session: Session; onSignOut: (
       clearInterval(clock);
     };
   }, [refresh]);
+
+  // The kitchen sees what is sold out, so it can tell the captains.
+  useEffect(() => {
+    if (!outletId) return;
+    const load = () => void api<Menu>(`/outlets/${outletId}/menu`).then((m) => setSoldOut(m.soldOut)).catch(() => {});
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [outletId]);
 
   async function ready(id: string) {
     setBusy(id);
@@ -80,6 +92,8 @@ export function Kitchen({ session, onSignOut }: { session: Session; onSignOut: (
         </div>
         <button className="btn ghost light" onClick={onSignOut}>Sign out</button>
       </header>
+
+      <SoldOutStrip items={soldOut} />
 
       {groups.length === 0 ? (
         <p className="k-empty">कोई टिकट नहीं <span>No open tickets</span></p>
