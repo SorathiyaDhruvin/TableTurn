@@ -1,0 +1,266 @@
+// TableTurn Release 1.0, first slice. A subset of the approved data model
+// (design document Section 6). Money is stored as integer paise, GST included.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+  CAPTAIN
+  KITCHEN_STATION
+  VIEWER
+}
+
+enum AreaType {
+  OPEN
+  AC
+}
+
+enum StationCode {
+  TANDOOR
+  MAIN
+  HALWAI
+  CHAI
+}
+
+enum PortionName {
+  HALF
+  FULL
+  STANDARD
+}
+
+enum OrderChannel {
+  COUNTER
+  CAPTAIN
+  TABLE_QR
+}
+
+enum TicketStatus {
+  WAITING
+  READY
+  CANCELLED
+}
+
+model Company {
+  id         String   @id @default(uuid())
+  name       String
+  currency   String   @default("INR")
+  timezone   String   @default("Asia/Kolkata")
+  createdAt  DateTime @default(now())
+  outlets    Outlet[]
+  users      User[]
+  categories MenuCategory[]
+  menuItems  MenuItem[]
+  orders     Order[]
+}
+
+model Outlet {
+  id        String        @id @default(uuid())
+  companyId String
+  code      String        @db.VarChar(10)
+  name      String
+  active    Boolean       @default(true)
+  company   Company       @relation(fields: [companyId], references: [id])
+  areas     SeatingArea[]
+  tables    DiningTable[]
+  stations  Station[]
+  users     User[]
+  orders    Order[]
+  tickets   KitchenTicket[]
+  counters  Counter[]
+
+  @@unique([companyId, code])
+}
+
+model SeatingArea {
+  id       String        @id @default(uuid())
+  outletId String
+  type     AreaType
+  outlet   Outlet        @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  tables   DiningTable[]
+
+  @@unique([outletId, type])
+}
+
+model DiningTable {
+  id          String      @id @default(uuid())
+  outletId    String
+  areaId      String
+  tableNumber Int
+  active      Boolean     @default(true)
+  outlet      Outlet      @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  area        SeatingArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  orders      Order[]
+
+  @@unique([outletId, tableNumber])
+}
+
+model Station {
+  id            String      @id @default(uuid())
+  outletId      String
+  code          StationCode
+  displayNameEn String
+  displayNameHi String
+  outlet        Outlet      @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  users         User[]
+
+  @@unique([outletId, code])
+}
+
+model User {
+  id             String   @id @default(uuid())
+  companyId      String
+  outletId       String?
+  stationId      String?
+  name           String
+  loginId        String   @unique
+  credentialHash String
+  role           Role
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  company        Company  @relation(fields: [companyId], references: [id])
+  outlet         Outlet?  @relation(fields: [outletId], references: [id])
+  station        Station? @relation(fields: [stationId], references: [id])
+  orders         Order[]
+}
+
+model MenuCategory {
+  id        String     @id @default(uuid())
+  companyId String
+  nameEn    String
+  nameHi    String?
+  sortOrder Int        @default(0)
+  company   Company    @relation(fields: [companyId], references: [id])
+  items     MenuItem[]
+}
+
+model MenuItem {
+  id          String       @id @default(uuid())
+  companyId   String
+  code        String
+  sourceCode  String
+  sourceRow   Int
+  // Either name may be empty until the client supplies it (decision DL-06).
+  nameEn      String?
+  nameHi      String?
+  categoryId  String
+  // Null for counter-sold items, which get no kitchen ticket.
+  stationCode StationCode?
+  active      Boolean      @default(true)
+  isMrp       Boolean      @default(false)
+  mrpPaise    Int?
+  company     Company      @relation(fields: [companyId], references: [id])
+  category    MenuCategory @relation(fields: [categoryId], references: [id])
+  portions    MenuPortion[]
+  orderItems  OrderItem[]
+
+  @@unique([companyId, code])
+}
+
+model MenuPortion {
+  id          String      @id @default(uuid())
+  menuItemId  String
+  portionName PortionName
+  sourceCode  String
+  menuItem    MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  rates       PortionRate[]
+  orderItems  OrderItem[]
+
+  @@unique([menuItemId, portionName])
+}
+
+model PortionRate {
+  id         String      @id @default(uuid())
+  portionId  String
+  areaType   AreaType
+  ratePaise  Int
+  portion    MenuPortion @relation(fields: [portionId], references: [id], onDelete: Cascade)
+
+  @@unique([portionId, areaType])
+}
+
+model Order {
+  id            String       @id @default(uuid())
+  companyId     String
+  outletId      String
+  tableId       String
+  captainId     String
+  orderNumber   String
+  channel       OrderChannel @default(CAPTAIN)
+  // Made on the tablet when Send is tapped. The server accepts each one once.
+  clientOrderId String
+  businessDate  String
+  takenAt       DateTime
+  receivedAt    DateTime     @default(now())
+  status        String       @default("PLACED")
+  totalPaise    Int
+  company       Company      @relation(fields: [companyId], references: [id])
+  outlet        Outlet       @relation(fields: [outletId], references: [id])
+  table         DiningTable  @relation(fields: [tableId], references: [id])
+  captain       User         @relation(fields: [captainId], references: [id])
+  items         OrderItem[]
+  tickets       KitchenTicket[]
+
+  @@unique([outletId, clientOrderId])
+  @@unique([outletId, orderNumber])
+  @@index([outletId, businessDate])
+}
+
+model OrderItem {
+  id                 String       @id @default(uuid())
+  orderId            String
+  menuItemId         String
+  portionId          String
+  nameEnSnapshot     String?
+  nameHiSnapshot     String?
+  portionSnapshot    String
+  quantity           Int
+  ratePaiseSnapshot  Int
+  lineTotalPaise     Int
+  note               String?
+  stationCode        StationCode?
+  order              Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem           MenuItem     @relation(fields: [menuItemId], references: [id])
+  portion            MenuPortion  @relation(fields: [portionId], references: [id])
+  ticket             KitchenTicket?
+}
+
+model KitchenTicket {
+  id           String       @id @default(uuid())
+  orderId      String
+  orderItemId  String       @unique
+  outletId     String
+  stationCode  StationCode
+  businessDate String
+  sequenceNo   Int
+  status       TicketStatus @default(WAITING)
+  createdAt    DateTime     @default(now())
+  readyAt      DateTime?
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem    OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  outlet       Outlet       @relation(fields: [outletId], references: [id])
+
+  @@unique([outletId, stationCode, businessDate, sequenceNo])
+  @@index([outletId, stationCode, status, sequenceNo])
+}
+
+// Atomic running numbers: order numbers per dhaba per business day, and
+// ticket sequence numbers per station per business day.
+model Counter {
+  id           String @id @default(uuid())
+  outletId     String
+  businessDate String
+  scope        String
+  value        Int    @default(0)
+  outlet       Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, businessDate, scope])
+}
