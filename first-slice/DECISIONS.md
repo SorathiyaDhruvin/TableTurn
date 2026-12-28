@@ -43,6 +43,11 @@ A-07 and A-08 Murthal extra is per portion and sits inside percentage deals. A-0
 A-11 MRP items load at MRP. A-12 N and band mean inactive. A-13 non-captains use a password. A-14 same-dish duplicate codes held. A-17 show the name that exists.
 A-19 and A-20 pre-booking kitchen view and arrival. See the design document, Section 12.
 
+## Assumptions made while building the sold-out switch (27 Dec 2026)
+
+A-23 The menu address lists only what is on sale (BRD Annexure A.3). Sold-out items are listed apart under `soldOut`, so every till and kitchen screen can show them. A-24 One sold-out item refuses the whole order, and nothing of it is saved. The captain takes it off and sends again.
+Both wait for the client's confirmation when she sees the test server.
+
 ## First-slice build notes
 
 - The first-slice seed uses the proposed station alias map (A-09, A-10). It is not final until the Head Cook confirms.

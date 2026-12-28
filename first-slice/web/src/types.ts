@@ -26,8 +26,15 @@ export interface MenuCategory {
   nameHi: string | null;
   items: MenuItem[];
 }
+export interface SoldOutItem {
+  id: string;
+  code: string;
+  nameEn: string | null;
+  nameHi: string | null;
+}
 export interface Menu {
   categories: MenuCategory[];
+  soldOut: SoldOutItem[];
 }
 export interface TableInfo {
   id: string;
