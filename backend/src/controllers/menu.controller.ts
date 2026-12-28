@@ -10,6 +10,7 @@ export async function getMenu(req: Request, res: Response) {
 
     if (typeof outletId !== "string" || !outletId.trim()) {
       return res.status(400).json({
+        success: false,
         message: "Valid Outlet ID is required"
       });
     }
@@ -37,6 +38,7 @@ export async function getMenuItem(req: Request, res: Response) {
 
     if (typeof id !== "string" || !id.trim()) {
       return res.status(400).json({
+        success: false,
         message: "Valid Menu Item ID is required"
       });
     }
@@ -45,6 +47,7 @@ export async function getMenuItem(req: Request, res: Response) {
 
     if (!item) {
       return res.status(404).json({
+        success: false,
         message: "Menu item not found"
       });
     }
@@ -57,6 +60,7 @@ export async function getMenuItem(req: Request, res: Response) {
     console.error(error);
 
     return res.status(500).json({
+      success: false,
       message: "Unable to retrieve menu item"
     });
   }

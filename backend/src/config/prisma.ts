@@ -1,6 +1,8 @@
-import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { loadEnv } from "./env";
+
+loadEnv();
 
 const databaseUrl = process.env.DATABASE_URL;
 
