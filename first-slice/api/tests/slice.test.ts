@@ -8,6 +8,9 @@ import { tableToken } from "../src/auth.js";
 import { prisma } from "../src/db.js";
 import { resetLoginFailures } from "../src/routes/auth.js";
 
+import { availabilityLockKey } from "../src/services/availability.js";
+
+
 const app = createApp();
 let outletId: string;
 let otherOutletId: string;
@@ -457,3 +460,109 @@ describe("each role can do only its allowed actions", () => {
     expect(roles).toEqual(["ADMIN", "CAPTAIN", "CASHIER", "KITCHEN_STATION", "MANAGER", "VIEWER"]);
   });
 });
+
+
+describe("the sold-out switch (decision DL-16: a switch only, no daily limits)", () => {
+  const setSwitch = (who: string, itemCode: string, soldOut: boolean, forOutlet = outletId) =>
+    request(app).put(`/api/v1/outlets/${forOutlet}/menu/${ids[itemCode]}/availability`).set(as(who)).send({ soldOut });
+  const menu = async (who = "captain", forOutlet = outletId) =>
+    (await request(app).get(`/api/v1/outlets/${forOutlet}/menu`).set(as(who))).body;
+  const codesOnSale = (m: { categories: { items: { code: string }[] }[] }) =>
+    m.categories.flatMap((c) => c.items.map((i) => i.code));
+  const orderDal = async (who = "captain") =>
+    request(app).post("/api/v1/orders").set(as(who)).send(await orderBody({ items: [{ menuItemId: ids.PR111, quantity: 1 }] }));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("takes the item off the menu on every screen and lists it as sold out", async () => {
+    expect((await setSwitch("manager", "PR111", true)).status).toBe(200);
+    for (const who of ["captain", "cashier", "tandoor", "manager", "viewer"]) {
+      const m = await menu(who);
+      expect(codesOnSale(m)).not.toContain("PR111"); // the menu shows only what is on sale (Annexure A.3)
+      expect(m.soldOut.map((i: { code: string }) => i.code)).toEqual(["PR111"]);
+    }
+    await setSwitch("manager", "PR111", false);
+    expect(codesOnSale(await menu())).toContain("PR111");
+    expect((await menu()).soldOut).toEqual([]);
+  });
+
+  it("refuses an order for a sold-out item, saves nothing of it, and takes orders again once switched back on", async () => {
+    await setSwitch("manager", "PR111", true);
+    const body = await orderBody({ items: [{ menuItemId: ids.PR108, quantity: 2 }, { menuItemId: ids.PR111, quantity: 1 }] });
+    const refused = await request(app).post("/api/v1/orders").set(as("captain")).send(body);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe("ITEM_SOLD_OUT");
+    expect(refused.body.error.message).toContain("DAL MAKHANI");
+    expect(await prisma.order.count({ where: { clientOrderId: body.clientOrderId } })).toBe(0); // the roti was not saved either
+    await setSwitch("manager", "PR111", false);
+    expect((await orderDal()).status).toBe(201);
+  });
+
+  it("is set per dhaba: another dhaba of the same company still sells the item", async () => {
+    const second = await prisma.outlet.create({ data: { companyId: (await prisma.outlet.findUniqueOrThrow({ where: { id: outletId } })).companyId, code: "PAN", name: "Panipat" } });
+    await setSwitch("manager", "PR111", true);
+    expect(codesOnSale(await menu("admin", second.id))).toContain("PR111");
+    expect(codesOnSale(await menu("admin", outletId))).not.toContain("PR111");
+    await setSwitch("manager", "PR111", false);
+  });
+
+  it("is for shift managers and administrators only", async () => {
+    for (const who of ["captain", "cashier", "tandoor", "viewer"]) {
+      expect((await setSwitch(who, "PR111", true)).status).toBe(403);
+    }
+    expect(codesOnSale(await menu())).toContain("PR111");
+    expect((await setSwitch("admin", "PR111", true)).status).toBe(200);
+    await setSwitch("admin", "PR111", false);
+    expect((await setSwitch("otherAdmin", "PR111", true)).status).toBe(404); // another company
+    expect((await request(app).put(`/api/v1/outlets/${outletId}/menu/${ids.PR111}/availability`).send({ soldOut: true })).status).toBe(401);
+    expect((await request(app).put(`/api/v1/outlets/${outletId}/menu/${ids.PR111}/availability`).set(as("manager")).send({ soldOut: "yes" })).status).toBe(400);
+    expect((await request(app).put(`/api/v1/outlets/${outletId}/menu/${randomUUID()}/availability`).set(as("manager")).send({ soldOut: true })).status).toBe(404);
+  });
+
+  it("refuses all 20 orders that arrive together once the item is sold out", async () => {
+    await setSwitch("manager", "PR111", true);
+    const results = await Promise.all(Array.from({ length: 20 }, () => orderDal()));
+    expect(results.every((r) => r.status === 422 && r.body.error.code === "ITEM_SOLD_OUT")).toBe(true);
+    await setSwitch("manager", "PR111", false);
+    const again = await Promise.all(Array.from({ length: 20 }, () => orderDal()));
+    expect(again.every((r) => r.status === 201)).toBe(true);
+  });
+
+  it("makes no mistake when the switch is flipped in the middle of a rush", async () => {
+    const [toggle, ...orders] = await Promise.all([setSwitch("manager", "PR111", true), ...Array.from({ length: 20 }, () => orderDal())]);
+    expect(toggle.status).toBe(200);
+    expect(orders.every((r) => r.status === 201 || (r.status === 422 && r.body.error.code === "ITEM_SOLD_OUT"))).toBe(true);
+    // Once the switch has been saved, no later order gets through.
+    const after = await Promise.all(Array.from({ length: 10 }, () => orderDal()));
+    expect(after.every((r) => r.status === 422)).toBe(true);
+    await setSwitch("manager", "PR111", false);
+  });
+
+  it("saving the switch waits for the orders already in progress", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const holding = new Promise<void>((r) => (held = r));
+    // This stands in for an order that is in the middle of being saved.
+    const inProgress = prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${availabilityLockKey(outletId)}))`;
+        held();
+        await gate;
+      },
+      { timeout: 15000 },
+    );
+    await holding;
+    let finished = false;
+    const toggle = setSwitch("manager", "PR111", true).then((r) => {
+      finished = true;
+      return r;
+    });
+    await sleep(600);
+    expect(finished).toBe(false); // still waiting for the order in progress
+    release();
+    await inProgress;
+    expect((await toggle).status).toBe(200);
+    await setSwitch("manager", "PR111", false);
+  });
+});
+

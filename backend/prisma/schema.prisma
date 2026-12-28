@@ -1,0 +1,87 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+ 
+}
+
+enum SeatingArea {
+  OPEN
+  AC
+}
+
+model Outlet {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  prices    MenuItemPrice[]
+  createdAt DateTime         @default(now())
+}
+
+model KitchenStation {
+  id        String      @id @default(cuid())
+  name      String      @unique
+  menuItems MenuItem[]
+}
+
+model MenuItem {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  category    String
+  stationId   String
+  station     KitchenStation   @relation(fields: [stationId], references: [id])
+  portions    MenuPortion[]
+  prices      MenuItemPrice[]
+  choices     MenuChoice[]
+  timeSlots   MenuTimeSlot[]
+  active      Boolean          @default(true)
+  sourceRemark String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model MenuPortion {
+  id       String           @id @default(cuid())
+  name     String
+  menuItemId String
+  menuItem MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  prices   MenuItemPrice[]
+
+  @@unique([menuItemId, name])
+}
+
+model MenuItemPrice {
+  id           String      @id @default(cuid())
+  menuItemId   String
+  outletId     String
+  portionId    String
+  seatingArea  SeatingArea
+  price        Decimal     @db.Decimal(10, 2)
+
+  menuItem     MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  outlet       Outlet      @relation(fields: [outletId], references: [id])
+  portion      MenuPortion @relation(fields: [portionId], references: [id])
+
+  @@unique([menuItemId, outletId, portionId, seatingArea])
+  @@index([outletId])
+}
+
+model MenuChoice {
+  id         String   @id @default(cuid())
+  menuItemId String
+  name       String
+  extraPrice Decimal  @default(0) @db.Decimal(10, 2)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+}
+
+model MenuTimeSlot {
+  id         String   @id @default(cuid())
+  menuItemId String
+  name       String
+  startTime  String
+  endTime    String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+}

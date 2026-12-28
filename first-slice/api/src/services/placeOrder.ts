@@ -8,6 +8,7 @@ import { HttpError, forbidden, notFound, unprocessable } from "../errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import type { StationCode } from "../generated/prisma/enums.js";
 import { requireOutlet } from "../access.js";
+import { lockAvailabilityShared } from "./availability.js";
 import { nextNumber } from "./counters.js";
 
 export const placeOrderSchema = z.object({
@@ -188,6 +189,20 @@ export async function placeOrder(
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+
+
+      // Sold-out check, under the dhaba's shared lock: an order cannot slip in after the
+      // switch has been saved. One sold-out item refuses the whole order, so nothing is half-saved.
+      await lockAvailabilityShared(tx, outlet.id);
+      const soldOut = await tx.outletAvailability.findMany({
+        where: { outletId: outlet.id, isSoldOut: true, menuItemId: { in: lines.map((l) => l.item.id) } },
+        include: { menuItem: true },
+      });
+      if (soldOut.length > 0) {
+        const names = soldOut.map((s) => s.menuItem.nameEn ?? s.menuItem.nameHi ?? s.menuItem.code).join(", ");
+        throw unprocessable("ITEM_SOLD_OUT", `${names} is sold out. Take it off the order and send again.`);
+      }
+
       // Order first, then ticket counters in a fixed order, so two orders at once cannot deadlock.
       const orderSeq = await nextNumber(tx, outlet.id, businessDate, "ORDER");
       const orderNumber = `${outlet.code}-${businessDate.replaceAll("-", "")}-${String(orderSeq).padStart(4, "0")}`;
