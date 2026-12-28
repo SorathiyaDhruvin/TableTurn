@@ -7,7 +7,9 @@ import { createApp } from "../src/app.js";
 import { tableToken } from "../src/auth.js";
 import { prisma } from "../src/db.js";
 import { resetLoginFailures } from "../src/routes/auth.js";
+
 import { availabilityLockKey } from "../src/services/availability.js";
+
 
 const app = createApp();
 let outletId: string;
@@ -459,6 +461,7 @@ describe("each role can do only its allowed actions", () => {
   });
 });
 
+
 describe("the sold-out switch (decision DL-16: a switch only, no daily limits)", () => {
   const setSwitch = (who: string, itemCode: string, soldOut: boolean, forOutlet = outletId) =>
     request(app).put(`/api/v1/outlets/${forOutlet}/menu/${ids[itemCode]}/availability`).set(as(who)).send({ soldOut });
@@ -562,3 +565,4 @@ describe("the sold-out switch (decision DL-16: a switch only, no daily limits)",
     await setSwitch("manager", "PR111", false);
   });
 });
+

@@ -12,7 +12,10 @@ Nothing beyond it is built until the client approves the slice in writing (DL-09
 | --- | --- |
 | `POST /api/v1/auth/login` | Sign in with `loginId` and `password` (or `pin`). Captains use a 4-digit PIN. |
 | `GET /api/v1/outlets/{id}/menu` | Menu for a dhaba. Hindi and English names, rates in paise, GST included. |
+ order-task
+
 | `PUT /api/v1/outlets/{id}/menu/{itemId}/availability` | The sold-out switch (`{"soldOut": true}`), shift managers and administrators only. A sold-out item leaves the menu, is listed under `soldOut`, and orders for it are refused. |
+ main
 | `GET /api/v1/outlets/{id}/tables` | Open tables for the dhaba (not one of the ten fixed addresses). |
 | `POST /api/v1/orders` | Saves an order and its kitchen tickets in one transaction. The server works out every price. Send `clientOrderId`: the same ID twice returns the first order and creates nothing. |
 | `GET /api/v1/orders/{id}` | One order with lines, total and tickets. |
@@ -22,7 +25,10 @@ Nothing beyond it is built until the client approves the slice in writing (DL-09
 
 `POST /imports/menu` and `GET /reports/day` answer **501** until after approval.
 
+ order-task
+Screens (`web/`): sign in, captain ordering (table, menu, cart, send), kitchen display (large type, Hindi first, Ready button, "no connection" banner, refreshes every 3 seconds).
 Screens (`web/`): sign in, captain ordering (table, menu, cart, send), a sold-out strip on every till and kitchen screen, the manager's sold-out switch, kitchen display (large type, Hindi first, Ready button, "no connection" banner, refreshes every 3 seconds).
+ main
 
 ## Order task (Week 2)
 
@@ -67,12 +73,20 @@ cd web && npm run build     # typecheck and production build
 
 The tests cover: server-side pricing; one ticket per station item; the same order ID sent 10 times at once gives one order;
 15 orders at once get unique numbers and ticket positions (no deadlock); one company cannot see another's records (404);
+order-task
+a dhaba's staff cannot reach another dhaba; kitchen screens see only their own station; each of the six roles can do only its allowed actions (a table of allowed and refused calls); a switched-off account stops working at once;
+
 a dhaba's staff cannot reach another dhaba; kitchen screens see only their own station; each of the six roles can do only its allowed actions (a table of allowed and refused calls); a switched-off account stops working at once; the sold-out switch (item leaves the menu, orders refused, per dhaba, manager and admin only, 20 orders at once, a flip in the middle of a rush, and the switch waits for orders in progress);
+ main
 no PIN or password is stored readable; the 06:00 business-day boundary.
 
 ## What is deliberately not in this slice
 
+ order-task
+Offline queue and the Waiting to send badge, bus groups and the tandoor Bus first group, billing, menu import, reports, the Murthal AC rule,
+
 Daily limits (the client said no item has one, decision DL-16), offline queue and the Waiting to send badge, bus groups and the tandoor Bus first group, billing, menu import, reports, the Murthal AC rule,
+ main
 pre-booking, Socket.io (screens poll every 3 seconds), Redis and BullMQ.
 **Until the offline queue is built, a captain tablet with no internet shows that the order was NOT sent and keeps it on screen.**
 The retry carries the same order ID, so it cannot be saved twice.

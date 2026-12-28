@@ -189,6 +189,8 @@ export async function placeOrder(
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+
+
       // Sold-out check, under the dhaba's shared lock: an order cannot slip in after the
       // switch has been saved. One sold-out item refuses the whole order, so nothing is half-saved.
       await lockAvailabilityShared(tx, outlet.id);
