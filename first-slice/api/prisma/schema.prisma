@@ -76,6 +76,7 @@ model Outlet {
   orders    Order[]
   tickets   KitchenTicket[]
   counters  Counter[]
+  availability OutletAvailability[]
 
   @@unique([companyId, code])
 }
@@ -161,6 +162,7 @@ model MenuItem {
   category    MenuCategory @relation(fields: [categoryId], references: [id])
   portions    MenuPortion[]
   orderItems  OrderItem[]
+  availability OutletAvailability[]
 
   @@unique([companyId, code])
 }
@@ -263,4 +265,19 @@ model Counter {
   outlet       Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
 
   @@unique([outletId, businessDate, scope])
+}
+
+// The sold-out switch, per dhaba and per item (decision DL-16: no daily limits, only this switch).
+// No row means the item is on sale.
+model OutletAvailability {
+  id          String   @id @default(uuid())
+  outletId    String
+  menuItemId  String
+  isSoldOut   Boolean  @default(false)
+  updatedAt   DateTime @default(now()) @updatedAt
+  updatedById String?
+  outlet      Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  menuItem    MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, menuItemId])
 }

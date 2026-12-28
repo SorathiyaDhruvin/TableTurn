@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, newOrderId, rupees } from "../api";
 import type { Area, Menu, MenuItem, Portion, SentOrder, Session, TableInfo } from "../types";
 import { Names } from "./Names";
+import { SoldOutStrip, StockPanel } from "./SoldOut";
 
 interface Line {
   item: MenuItem;
@@ -27,22 +28,25 @@ export function Captain({ session, onSignOut }: { session: Session; onSignOut: (
   // server cannot save the order twice. Any change to the order makes a new ID.
   const orderId = useRef<string | null>(null);
 
+  const loadMenu = useCallback(async () => {
+    if (!outletId) return;
+    const m = await api<Menu>(`/outlets/${outletId}/menu`);
+    setMenu(m);
+    setCategoryId((cur) => (cur && m.categories.some((c) => c.id === cur) ? cur : (m.categories[0]?.id ?? null)));
+  }, [outletId]);
+
   useEffect(() => {
     if (!outletId) {
       setLoadError("This login is not tied to one dhaba. Sign in as a captain or shift manager.");
       return;
     }
-    Promise.all([
-      api<Menu>(`/outlets/${outletId}/menu`),
-      api<{ tables: TableInfo[] }>(`/outlets/${outletId}/tables`),
-    ])
-      .then(([m, t]) => {
-        setMenu(m);
-        setTables(t.tables);
-        setCategoryId(m.categories[0]?.id ?? null);
-      })
+    Promise.all([loadMenu(), api<{ tables: TableInfo[] }>(`/outlets/${outletId}/tables`)])
+      .then(([, t]) => setTables(t.tables))
       .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : "Could not load the menu."));
-  }, [outletId]);
+    // Sold-out changes reach every till within a few seconds.
+    const refresh = setInterval(() => void loadMenu().catch(() => {}), 10000);
+    return () => clearInterval(refresh);
+  }, [outletId, loadMenu]);
 
   const area: Area = table?.area ?? "OPEN";
   const category = menu?.categories.find((c) => c.id === categoryId);
@@ -112,6 +116,7 @@ export function Captain({ session, onSignOut }: { session: Session; onSignOut: (
             ? e.message
             : "Could not send the order.",
       );
+      void loadMenu().catch(() => {}); // an item may have just gone sold out
     } finally {
       setSending(false);
     }
@@ -135,6 +140,8 @@ export function Captain({ session, onSignOut }: { session: Session; onSignOut: (
         </div>
         <button className="btn ghost" onClick={onSignOut}>Sign out</button>
       </header>
+
+      {menu && <SoldOutStrip items={menu.soldOut} />}
 
       {sent && (
         <section className="sent" role="status">
@@ -222,6 +229,9 @@ export function Captain({ session, onSignOut }: { session: Session; onSignOut: (
             </button>
           </aside>
         </div>
+      )}
+      {!sent && menu && outletId && (session.user.role === "MANAGER" || session.user.role === "ADMIN") && (
+        <StockPanel menu={menu} outletId={outletId} onChanged={loadMenu} />
       )}
     </div>
   );
