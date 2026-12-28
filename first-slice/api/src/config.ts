@@ -20,5 +20,9 @@ export const config = {
   get port(): number {
     return Number(process.env.PORT ?? 4000);
   },
+  // Guest ordering is outside Release 1.0, so it stays off unless someone turns it on.
+  get qrOrders(): boolean {
+    return process.env.ENABLE_QR_ORDERS === "true";
+  },
   version: "0.1.0-first-slice",
 };

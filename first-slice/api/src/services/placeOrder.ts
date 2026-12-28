@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AuthUser } from "../auth.js";
+import { config } from "../config.js";
 import { businessDateFor } from "../businessDate.js";
 import { prisma } from "../db.js";
-import { HttpError, notFound, unprocessable } from "../errors.js";
+import { HttpError, forbidden, notFound, unprocessable } from "../errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import type { StationCode } from "../generated/prisma/enums.js";
 import { requireOutlet } from "../access.js";
@@ -18,7 +19,7 @@ export const placeOrderSchema = z.object({
   outletId: z.string().optional(),
   tableId: z.string().optional(),
   tableNumber: z.number().int().positive().optional(),
-  channel: z.enum(["COUNTER", "CAPTAIN", "TABLE_QR"]).optional(),
+  channel: z.enum(["COUNTER", "CAPTAIN", "TABLE_QR", "ORDER_DESK"]).optional(),
   takenAt: z.string().datetime().optional(),
   items: z
     .array(
@@ -89,13 +90,23 @@ export async function findExisting(outletId: string, clientOrderId: string) {
   });
 }
 
+// Who is ordering: a signed-in member of staff, or a guest who scanned a table's QR code.
+export type Orderer =
+  | AuthUser
+  | { id: null; role: null; companyId: string; outletId: string; guestTableId: string };
+
 export async function placeOrder(
-  user: AuthUser,
+  user: Orderer,
   input: PlaceOrderInput,
 ): Promise<{ order: OrderWithDetail; replay: boolean }> {
-  const channel = input.channel ?? "CAPTAIN";
-  if (channel === "TABLE_QR") {
+  const guest = user.role === null ? user : null;
+  const channel = guest ? "TABLE_QR" : (input.channel ?? "CAPTAIN");
+  if (channel === "TABLE_QR" && (!guest || !config.qrOrders)) {
     throw unprocessable("CHANNEL_NOT_AVAILABLE", "Guest table-QR ordering is not part of Release 1.0.");
+  }
+
+  if (user.role === "CAPTAIN" && (channel === "COUNTER" || channel === "ORDER_DESK")) {
+    throw forbidden("A captain cannot place counter or order desk orders.");
   }
 
   const outletId = user.outletId ?? input.outletId;
@@ -109,13 +120,21 @@ export async function placeOrder(
   const existing = await findExisting(outlet.id, clientOrderId);
   if (existing) {
     if (existing.companyId !== user.companyId) throw notFound("Order");
+    // A guest is never shown someone else's order by reusing its ID.
+    if (guest && (existing.channel !== "TABLE_QR" || existing.tableId !== guest.guestTableId)) {
+      throw new HttpError(409, "ORDER_ID_USED", "This order ID is already used.");
+    }
     return { order: existing, replay: true };
   }
 
   const table = await prisma.diningTable.findFirst({
     where: {
       outletId: outlet.id,
-      ...(input.tableId ? { id: input.tableId } : { tableNumber: input.tableNumber ?? -1 }),
+      ...(guest
+        ? { id: guest.guestTableId } // the QR code decides the table, not the request
+        : input.tableId
+          ? { id: input.tableId }
+          : { tableNumber: input.tableNumber ?? -1 }),
     },
     include: { area: true },
   });
@@ -244,6 +263,9 @@ export async function placeOrder(
     // Two copies of the same order arrived together. The database let one in.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       const winner = await findExisting(outlet.id, clientOrderId);
+      if (winner && guest && (winner.channel !== "TABLE_QR" || winner.tableId !== guest.guestTableId)) {
+        throw new HttpError(409, "ORDER_ID_USED", "This order ID is already used.");
+      }
       if (winner) return { order: winner, replay: true };
     }
     throw err;

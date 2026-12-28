@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
@@ -68,4 +69,20 @@ export function requireRole(...roles: Role[]) {
     if (!req.user || !roles.includes(req.user.role)) throw forbidden();
     next();
   };
+}
+
+// Printed inside each table's QR code. The table id cannot be changed without breaking the signature.
+export function tableToken(tableId: string): string {
+  const signature = createHmac("sha256", config.jwtSecret).update(`table:${tableId}`).digest("base64url");
+  return `${tableId}.${signature}`;
+}
+
+export function tableIdFromToken(token: string): string {
+  const tableId = token.split(".")[0]!;
+  const expected = Buffer.from(tableToken(tableId));
+  const given = Buffer.from(token);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    throw new HttpError(401, "BAD_TABLE_QR", "This table QR code is not valid.");
+  }
+  return tableId;
 }

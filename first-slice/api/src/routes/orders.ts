@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireRole } from "../auth.js";
 import { prisma } from "../db.js";
 import { notFound } from "../errors.js";
+import { changeStatus, statusSchema } from "../services/orderStatus.js";
 import { orderInclude, placeOrder, placeOrderSchema, serializeOrder } from "../services/placeOrder.js";
 
 export const ordersRouter = Router();
@@ -14,6 +15,11 @@ ordersRouter.post("/orders", canOrder, async (req, res) => {
   const { order, replay } = await placeOrder(req.user!, input);
   // 201 for a new order. 200 for a repeat of one already saved, with the first order returned.
   res.status(replay ? 200 : 201).set("Idempotent-Replay", String(replay)).json(serializeOrder(order));
+});
+
+ordersRouter.post("/orders/:id/status", async (req, res) => {
+  const order = await changeStatus(req.user!, String(req.params.id), statusSchema.parse(req.body));
+  res.json(serializeOrder(order));
 });
 
 ordersRouter.get("/orders/:id", async (req, res) => {
