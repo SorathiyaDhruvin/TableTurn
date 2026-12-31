@@ -5,7 +5,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
- 
 }
 
 enum SeatingArea {
@@ -13,57 +12,77 @@ enum SeatingArea {
   AC
 }
 
+enum OrderStatus {
+  PLACED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum KitchenTicketStatus {
+  WAITING
+  PREPARING
+  READY
+  CANCELLED
+}
+
 model Outlet {
   id        String           @id @default(cuid())
   name      String           @unique
   prices    MenuItemPrice[]
+  orders    Order[]
+  tickets   KitchenTicket[]
   createdAt DateTime         @default(now())
 }
 
 model KitchenStation {
-  id        String      @id @default(cuid())
-  name      String      @unique
+  id        String           @id @default(cuid())
+  name      String           @unique
   menuItems MenuItem[]
+  tickets   KitchenTicket[]
 }
 
 model MenuItem {
-  id          String           @id @default(cuid())
-  code        String           @unique
-  name        String
-  category    String
-  stationId   String
-  station     KitchenStation   @relation(fields: [stationId], references: [id])
-  portions    MenuPortion[]
-  prices      MenuItemPrice[]
-  choices     MenuChoice[]
-  timeSlots   MenuTimeSlot[]
-  active      Boolean          @default(true)
+  id           String           @id @default(cuid())
+  code         String           @unique
+  name         String
+  category     String
+  stationId    String
+  station      KitchenStation   @relation(fields: [stationId], references: [id])
+  portions     MenuPortion[]
+  prices       MenuItemPrice[]
+  choices      MenuChoice[]
+  timeSlots    MenuTimeSlot[]
+  orderItems   OrderItem[]
+  active       Boolean          @default(true)
   sourceRemark String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 }
 
 model MenuPortion {
-  id       String           @id @default(cuid())
-  name     String
+  id         String           @id @default(cuid())
+  name       String
   menuItemId String
-  menuItem MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  prices   MenuItemPrice[]
+  menuItem   MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  prices     MenuItemPrice[]
+  orderItems OrderItem[]
 
   @@unique([menuItemId, name])
 }
 
 model MenuItemPrice {
-  id           String      @id @default(cuid())
-  menuItemId   String
-  outletId     String
-  portionId    String
-  seatingArea  SeatingArea
-  price        Decimal     @db.Decimal(10, 2)
+  id          String      @id @default(cuid())
+  menuItemId  String
+  outletId    String
+  portionId   String
+  seatingArea SeatingArea
+  price       Decimal     @db.Decimal(10, 2)
 
-  menuItem     MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  outlet       Outlet      @relation(fields: [outletId], references: [id])
-  portion      MenuPortion @relation(fields: [portionId], references: [id])
+  menuItem MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  portion  MenuPortion @relation(fields: [portionId], references: [id])
 
   @@unique([menuItemId, outletId, portionId, seatingArea])
   @@index([outletId])
@@ -84,4 +103,66 @@ model MenuTimeSlot {
   startTime  String
   endTime    String
   menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+}
+
+// ---------------- ORDER MODELS ----------------
+
+model Order {
+  id          String      @id @default(cuid())
+  orderNumber String      @unique
+  outletId    String
+  outlet      Outlet      @relation(fields: [outletId], references: [id])
+
+  status      OrderStatus @default(PLACED)
+  totalAmount Decimal     @db.Decimal(10, 2)
+
+  items       OrderItem[]
+  tickets     KitchenTicket[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([outletId, createdAt])
+}
+
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String
+  menuItemId String
+  portionId  String
+
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem   @relation(fields: [menuItemId], references: [id])
+  portion    MenuPortion @relation(fields: [portionId], references: [id])
+
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(10, 2)
+  note       String?
+
+  ticket     KitchenTicket?
+
+  createdAt  DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model KitchenTicket {
+  id          String              @id @default(cuid())
+  orderId     String
+  orderItemId String              @unique
+  outletId    String
+  stationId   String
+
+  order       Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  outlet      Outlet              @relation(fields: [outletId], references: [id])
+  station     KitchenStation      @relation(fields: [stationId], references: [id])
+
+  status      KitchenTicketStatus @default(WAITING)
+
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([outletId, stationId, status])
+  @@index([updatedAt])
 }

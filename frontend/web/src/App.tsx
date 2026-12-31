@@ -1,9 +1,11 @@
-import MenuManagement from "./pages/MenuManagement";
-import "./index.css";
+import KitchenScreen from "./components/KitchenScreen";
 
 function App() {
   return (
-    <MenuManagement />
+    <KitchenScreen
+      outletId="YOUR_OUTLET_ID"
+      stationId="YOUR_STATION_ID"
+    />
   );
 }
 
