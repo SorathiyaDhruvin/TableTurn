@@ -27,13 +27,6 @@ const server = createServer(app);
 // Initialize Socket.IO.
 initializeSocket(server);
 
-app.get("/api/result", (_req, res) => {
-  res.json({
-    success: true,
-    message: "TableTurn Menu API running",
-  });
-});
-
 app.get("/api/outlets", async (_req, res) => {
   try {
     const outlets = await prisma.outlet.findMany({
